@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Christmas Night Solid Pixel & ASCII Scene</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #020308;
+      overflow: hidden;
+      touch-action: manipulation;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <script>
+    const canvas = document.getElementById("scene");
+    const ctx = canvas.getContext("2d");
+
+    // Khối pixel liền mạch kết hợp ký tự để hạt to, dày và không bị rời rạc
+    const CELL_W = 8;
+    const CELL_H = 10;
+    let cols = 120;
+    let rows = 70;
+    let dpr = 1;
+
+    const SOLID_BLOCK = "█";
+    const DENSE_CHARS = ["█", "#", "@", "%", "&"];
+    const SNOW_CHARS = ["█", "*", "o", "+", "."];
+    const SPARK_CHARS = ["█", "@", "#", "*", "o"];
+
+    const VIVID_COLORS = [
+      "#ff1e42", // Đỏ tươi rực
+      "#ff6a00", // Cam đậm
+      "#ffe600", // Vàng chanh sáng
+      "#00ff66", // Xanh lá neon
+      "#00d9ff", // Xanh ngọc sáng
+      "#2962ff", // Xanh dương đậm
+      "#aa00ff", // Tím rực
+      "#ff1493", // Hồng đậm
+      "#ffffff"  // Trắng sáng
+    ];
+
+    const GIFT_PALETTES = [
+      { body: "#d90429", dark: "#8d0801", ribbon: "#ffe600", bow: "#ffffff" },
+      { body: "#00509d", dark: "#00296b", ribbon: "#ffbe0b", bow: "#ff1e42" },
+      { body: "#7209b7", dark: "#3c096c", ribbon: "#00f5d4", bow: "#ffe600" },
+      { body: "#f72585", dark: "#b5179e", ribbon: "#ffe600", bow: "#00d9ff" },
+      { body: "#fb5607", dark: "#c83e00", ribbon: "#ffffff", bow: "#ffe600" },
+      { body: "#0096c7", dark: "#023e8a", ribbon: "#ff1e42", bow: "#ffe600" }
+    ];
+
+    let buildings = [];
+    let treeLights = [];
+    let treeStars = [];
+    let giftBoxes = [];
+    let snowFlakes = [];
+    let fireworks = [];
+
+    function clamp(v, min, max) {
+      return Math.max(min, Math.min(max, v));
+    }
+
+    function randInt(min, max) {
+      return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+
+    function randFloat(min, max) {
+      return min + Math.random() * (max - min);
+    }
+
+    function pick(arr) {
+      return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    // Dựng các tòa nhà to, rõ nét hai bên trái và phải (chừa khoảng giữa cho cây thông & quà)
+    function buildBuildings() {
+      buildings = [];
+      const groundRow = rows - 4;
+      const midC = Math.floor(cols / 2);
+      const centerClearHalf = Math.max(15, Math.floor(cols * 0.17));
+
+      const sideConfigs = [
+        { fromCol: 1, toCol: midC - centerClearHalf },
+        { fromCol: midC + centerClearHalf, toCol: cols - 2 }
+      ];
+
+      for (const side of sideConfigs) {
+        let curCol = side.fromCol;
+        while (curCol < side.toCol - 7) {
+          const avail = side.toCol - curCol;
+          const bWidth = clamp(randInt(11, 18), 8, avail);
+          const bHeight = randInt(Math.floor(rows * 0.24), Math.floor(rows * 0.46));
+          const topRow = Math.max(8, groundRow - bHeight);
+          const roofStyle = randInt(0, 2);
+
+          const hueBase = randInt(205, 245);
+          const wallMain = `hsl(${hueBase}, 45%, 22%)`;
+          const wallShade = `hsl(${hueBase}, 50%, 15%)`;
+          const trimCol = `hsl(${hueBase}, 75%, 42%)`;
+          const roofCol = `hsl(${(hueBase + 25) % 360}, 60%, 28%)`;
+
+          const windows = [];
+          for (let r = topRow + 3; r <= groundRow - 3; r += 3) {
+            for (let c = curCol + 2; c <= curCol + bWidth - 4; c += 3) {
+              const alwaysLit = Math.random() < 0.72;
+              const winCol = Math.random() < 0.65
+                ? "#ffe66d"
+                : pick(["#ff9f1c", "#00e5ff", "#ff4da6", "#7cff4d"]);
+              windows.push({
+                c,
+                r,
+                alwaysLit,
+                color: winCol,
+                phase: randFloat(0, Math.PI * 2),
+                speed: randFloat(1.2, 3.4)
+              });
+            }
+          }
+
+          buildings.push({
+            startCol: curCol,
+            width: bWidth,
+            height: bHeight,
+            topRow,
+            groundRow,
+            roofStyle,
+            wallMain,
+            wallShade,
+            trimCol,
+            roofCol,
+            windows
+          });
+
+          curCol += bWidth + randInt(1, 2);
+        }
+      }
+    }
+
+    // Đèn màu đậm và các ngôi sao trang trí phân bố đều trên tán cây thông gọn gàng
+    function buildTreeDecorations() {
+      treeLights = [];
+      treeStars = [];
+
+      for (let i = 0; i < 150; i++) {
+        treeLights.push({
+          t: randFloat(0.08, 0.92),
+          u: randFloat(-0.92, 0.92),
+          color: VIVID_COLORS[i % (VIVID_COLORS.length - 1)],
+          phase: randFloat(0, Math.PI * 2),
+          speed: randFloat(2.0, 4.5),
+          big: i % 3 === 0
+        });
+      }
+
+      for (let i = 0; i < 28; i++) {
+        treeStars.push({
+          t: clamp((i + 0.5) / 28 + randFloat(-0.04, 0.04), 0.1, 0.92),
+          u: randFloat(-0.82, 0.82),
+          color: i % 2 === 0 ? "#ffe600" : "#ffffff",
+          phase: randFloat(0, Math.PI * 2)
+        });
+      }
+    }
+
+    // Các hộp quà to, nổi bật, màu tương phản mạnh với nền xanh của cây thông
+    function buildGifts() {
+      const groundRow = rows - 3;
+      const midC = Math.floor(cols / 2);
+      const maxSpan = Math.max(16, Math.floor(cols * 0.22));
+
+      const rawBoxes = [
+        { dc: -maxSpan - 8, w: 11, h: 8, palIdx: 0 }, // Đỏ tươi + vàng chanh
+        { dc: -maxSpan + 4, w: 10, h: 7, palIdx: 1 }, // Xanh dương đậm + vàng
+        { dc: -14,          w: 10, h: 7, palIdx: 2 }, // Tím rực + xanh ngọc
+        { dc: -3,           w: 9,  h: 6, palIdx: 4 }, // Cam đậm + trắng
+        { dc: 7,            w: 11, h: 8, palIdx: 3 }, // Hồng đậm + vàng chanh
+        { dc: maxSpan - 4,  w: 10, h: 7, palIdx: 5 }, // Xanh ngọc đậm + đỏ tươi
+        { dc: maxSpan + 7,  w: 12, h: 9, palIdx: 0 }, // Hộp lớn nhất bên phải
+        { dc: -maxSpan - 2, w: 8,  h: 5, palIdx: 2 },
+        { dc: maxSpan - 11, w: 8,  h: 5, palIdx: 4 }
+      ];
+
+      giftBoxes = rawBoxes.map((item) => {
+        const pal = GIFT_PALETTES[item.palIdx % GIFT_PALETTES.length];
+        return {
+          startCol: midC + item.dc,
+          startRow: groundRow - item.h,
+          w: item.w,
+          h: item.h,
+          body: pal.body,
+          dark: pal.dark,
+          ribbon: pal.ribbon,
+          bow: pal.bow
+        };
+      });
+    }
+
+    // Tuyết rơi dày với các khối/hạt rõ nét
+    function buildSnow() {
+      const count = Math.min(620, Math.floor(cols * rows * 0.075));
+      snowFlakes = Array.from({ length: count }, () => {
+        const heavy = Math.random() < 0.42;
+        return {
+          c: randFloat(0, cols),
+          r: randFloat(0, rows),
+          vc: randFloat(-0.18, 0.18),
+          vr: randFloat(0.14, 0.34),
+          ch: heavy ? pick(["█", "*", "o"]) : pick(["+", "."]),
+          size: heavy ? CELL_H + 2 : CELL_H,
+          color: heavy ? "#ffffff" : "#dceeff",
+          alpha: randFloat(0.65, 1.0),
+          phase: randFloat(0, Math.PI * 2)
+        };
+      });
+    }
+
+    // Chùm pháo hoa hạt to, màu rực, nổ chậm rãi
+    class SolidFirework {
+      constructor(customC = null, customR = null) {
+        this.c = customC ?? randFloat(14, Math.max(20, cols - 14));
+        this.r = customR ?? randFloat(7, Math.max(12, rows * 0.35));
+        this.sparks = [];
+
+        const palette = [
+          pick(VIVID_COLORS),
+          pick(VIVID_COLORS),
+          pick(VIVID_COLORS),
+          pick(VIVID_COLORS)
+        ];
+
+        const rings = [
+          { count: 32, speedC: 0.48, speedR: 0.35, decay: 0.0075, size: CELL_H + 6, ch: "█" },
+          { count: 24, speedC: 0.34, speedR: 0.25, decay: 0.0085, size: CELL_H + 5, ch: "@" },
+          { count: 20, speedC: 0.20, speedR: 0.15, decay: 0.0095, size: CELL_H + 4, ch: "#" },
+          { count: 16, speedC: 0.60, speedR: 0.44, decay: 0.0080, size: CELL_H + 5, ch: "*" }
+        ];
+
+        rings.forEach((ring, rIdx) => {
+          for (let i = 0; i < ring.count; i++) {
+            const ang = (Math.PI * 2 * i) / ring.count + rIdx * 0.22;
+            const jitter = randFloat(0.88, 1.14);
+            this.sparks.push({
+              c: this.c,
+              r: this.r,
+              vc: Math.cos(ang) * ring.speedC * jitter,
+              vr: Math.sin(ang) * ring.speedR * jitter,
+              size: ring.size,
+              ch: ring.ch,
+              color: palette[(i + rIdx) % palette.length],
+              alpha: 1.0,
+              decay: ring.decay
+            });
+          }
+        });
+      }
+
+      update(groundRow) {
+        for (const s of this.sparks) {
+          s.c += s.vc;
+          s.r += s.vr;
+          s.vr += 0.0026; // Rơi chậm để giữ chùm tròn lâu hơn
+          s.vc *= 0.986;
+          s.vr *= 0.986;
+          s.alpha -= s.decay;
+        }
+        this.sparks = this.sparks.filter(
+          (s) => s.alpha > 0.04 && s.r < groundRow + 1 && s.c > -3 && s.c < cols + 3
+        );
+      }
+
+      draw(tick) {
+        for (const s of this.sparks) {
+          const pulse = 0.82 + 0.18 * Math.sin(tick * 4 + s.c + s.r);
+          drawBlock(
+            Math.round(s.c),
+            Math.round(s.r),
+            s.ch,
+            s.color,
+            s.alpha * pulse,
+            s.size
+          );
+        }
+      }
+
+      isDone() {
+        return this.sparks.length === 0;
+      }
+    }
+
+    function drawBlock(c, r, ch, color, alpha = 1, fontSize = CELL_H) {
+      if (c < -2 || c > cols + 2 || r < -2 || r > rows + 2) return;
+      ctx.save();
+      ctx.globalAlpha = clamp(alpha, 0, 1);
+      ctx.font = `900 ${fontSize}px monospace`;
+      ctx.textBaseline = "top";
+      ctx.fillStyle = color;
+      ctx.fillText(ch, c * CELL_W, r * CELL_H);
+      ctx.restore();
+    }
+
+    // Mặt trăng vàng to nằm ở phía sau bên phải khung hình
+    function drawGoldenMoon(tick) {
+      const moonCenterC = Math.floor(cols * 0.78);
+      const moonCenterR = Math.max(10, Math.floor(rows * 0.21));
+      const moonRadiusCols = clamp(Math.floor(Math.min(cols, rows) * 0.11), 6, 12);
+      const moonRadiusRows = Math.max(5, Math.floor(moonRadiusCols * 0.78));
+
+      // Hào quang vàng lớn tỏa xung quanh mặt trăng
+      const px = moonCenterC * CELL_W;
+      const py = moonCenterR * CELL_H;
+      const glowRadius = moonRadiusCols * CELL_W * (2.5 + 0.12 * Math.sin(tick * 1.6));
+      const glowGrad = ctx.createRadialGradient(px, py, moonRadiusCols * CELL_W * 0.4, px, py, glowRadius);
+      glowGrad.addColorStop(0, "rgba(255, 224, 60, 0.36)");
+      glowGrad.addColorStop(0.5, "rgba(255, 185, 20, 0.14)");
+      glowGrad.addColorStop(1, "rgba(255, 170, 0, 0)");
+
+      ctx.save();
+      ctx.fillStyle = glowGrad;
+      ctx.beginPath();
+      ctx.arc(px, py, glowRadius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Khối mặt trăng vàng liền mạch, hạt to
+      for (let dr = -moonRadiusRows; dr <= moonRadiusRows; dr++) {
+        for (let dc = -moonRadiusCols; dc <= moonRadiusCols; dc++) {
+          const normDist = Math.sqrt(
+            (dc / moonRadiusCols) ** 2 + (dr / moonRadiusRows) ** 2
+          );
+          if (normDist <= 1.02) {
+            const isCrater =
+              (Math.abs(dc + 2) <= 1 && Math.abs(dr - 1) <= 1) ||
+              (Math.abs(dc - 3) <= 1 && Math.abs(dr + 2) <= 1) ||
+              (dc === 1 && dr === 3);
+
+            let col = "#ffe600";
+            let ch = SOLID_BLOCK;
+            if (normDist < 0.45 && !isCrater) {
+              col = "#fff799";
+            } else if (isCrater) {
+              col = "#f5b700";
+              ch = "@";
+            } else if (normDist > 0.9) {
+              col = "#ffca00";
+            }
+
+            drawBlock(
+              moonCenterC + dc,
+              moonCenterR + dr,
+              ch,
+              col,
+              0.98,
+              CELL_H + 3
+            );
+          }
+        }
+      }
+    }
+
+    function drawBuildingsLayer(tick) {
+      for (const b of buildings) {
+        // Thân tòa nhà đặc, rõ nét
+        for (let r = b.topRow; r < b.groundRow; r++) {
+          for (let c = b.startCol; c < b.startCol + b.width; c++) {
+            const edge =
+              c === b.startCol ||
+              c === b.startCol + b.width - 1 ||
+              r === b.topRow ||
+              r === b.groundRow - 1;
+            const shadeSide = c >= b.startCol + b.width - 2;
+            const ch = edge ? "#" : SOLID_BLOCK;
+            const col = edge ? b.trimCol : (shadeSide ? b.wallShade : b.wallMain);
+            drawBlock(c, r, ch, col, 0.97, CELL_H + 1);
+          }
+        }
+
+        // Mái nhà nổi bật phía trên thân nhà
+        for (let step = 0; step < 3; step++) {
+          const r = b.topRow - 1 - step;
+          const inset = b.roofStyle === 0 ? step : (b.roofStyle === 1 ? 0 : Math.floor(step * 1.2));
+          for (let c = b.startCol + inset; c < b.startCol + b.width - inset; c++) {
+            const ch = step === 2 ? "^" : SOLID_BLOCK;
+            drawBlock(c, r, ch, b.roofCol, 0.96, CELL_H + 1);
+          }
+        }
+
+        // Cửa sổ sáng đèn to rõ trên từng tòa nhà
+        for (const win of b.windows) {
+          const blink = Math.sin(tick * win.speed + win.phase);
+          const on = win.alwaysLit || blink > 0.35;
+          if (on) {
+            const alpha = 0.78 + 0.22 * Math.sin(tick * 2.5 + win.phase);
+            drawBlock(win.c, win.r, SOLID_BLOCK, win.color, alpha, CELL_H + 1);
+            drawBlock(win.c + 1, win.r, SOLID_BLOCK, win.color, alpha, CELL_H + 1);
+            drawBlock(win.c, win.r + 1, SOLID_BLOCK, win.color, alpha * 0.92, CELL_H + 1);
+            drawBlock(win.c + 1, win.r + 1, SOLID_BLOCK, win.color, alpha * 0.92, CELL_H + 1);
+          } else {
+            drawBlock(win.c, win.r, "#", "#1e293b", 0.7, CELL_H);
+            drawBlock(win.c + 1, win.r, "#", "#1e293b", 0.7, CELL_H);
+          }
+        }
+      }
+
+      // Mặt đất tuyết phủ dày phía dưới
+      const groundRow = rows - 3;
+      for (let c = 0; c < cols; c++) {
+        drawBlock(c, groundRow, SOLID_BLOCK, "#90e0ef", 0.95, CELL_H + 2);
+        if (c % 3 === 0) {
+          drawBlock(c, groundRow - 1, "*", VIVID_COLORS[(c / 3) % VIVID_COLORS.length], 0.9, CELL_H + 1);
+        }
+        for (let r = groundRow + 1; r < rows; r++) {
+          drawBlock(c, r, r === groundRow + 1 ? SOLID_BLOCK : "#", "#132238", 0.85, CELL_H + 1);
+        }
+      }
+    }
+
+    // Cây thông vừa tầm ở giữa + ngôi sao đỉnh lớn sáng rực + đèn & sao trang trí
+    function drawChristmasTree(tick) {
+      const groundRow = rows - 3;
+      const midC = Math.floor(cols / 2);
+
+      // Chiều cao cây thông cân đối (~42% chiều cao màn hình) để không bị khổng lồ che hết cảnh
+      const treeH = clamp(Math.floor(rows * 0.42), 16, groundRow - 10);
+      const treeBottomR = groundRow - 4;
+      const treeTopR = treeBottomR - treeH;
+      const maxHalfW = clamp(Math.floor(cols * 0.16), 10, Math.floor(treeH * 0.56));
+
+      // Ngôi sao lớn & sáng rực trên đỉnh cây thông
+      const starGlow = 0.85 + 0.15 * Math.sin(tick * 4);
+      const starCenterC = midC;
+      const starCenterR = treeTopR - 3;
+
+      // Hào quang quanh ngôi sao đỉnh
+      const sx = starCenterC * CELL_W;
+      const sy = starCenterR * CELL_H;
+      const sGrad = ctx.createRadialGradient(sx, sy, 2, sx, sy, CELL_W * 7.5);
+      sGrad.addColorStop(0, "rgba(255, 245, 130, 0.48)");
+      sGrad.addColorStop(0.5, "rgba(255, 200, 0, 0.18)");
+      sGrad.addColorStop(1, "rgba(255, 180, 0, 0)");
+      ctx.save();
+      ctx.fillStyle = sGrad;
+      ctx.beginPath();
+      ctx.arc(sx, sy, CELL_W * 7.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Hình ngôi sao 5 cánh đậm nét trên đỉnh
+      const starMatrix = [
+        [0, -2, "*", "#ffffff"],
+        [-1, -1, "*", "#ffe600"], [0, -1, SOLID_BLOCK, "#fff799"], [1, -1, "*", "#ffe600"],
+        [-3, 0, "*", "#ffd000"], [-2, 0, SOLID_BLOCK, "#ffe600"], [-1, 0, SOLID_BLOCK, "#ffffff"],
+        [0, 0, SOLID_BLOCK, "#ffffff"], [1, 0, SOLID_BLOCK, "#ffffff"], [2, 0, SOLID_BLOCK, "#ffe600"], [3, 0, "*", "#ffd000"],
+        [-2, 1, "*", "#ffe600"], [-1, 1, SOLID_BLOCK, "#ffe600"], [0, 1, SOLID_BLOCK, "#fff799"],
+        [1, 1, SOLID_BLOCK, "#ffe600"], [2, 1, "*", "#ffe600"],
+        [-2, 2, "*", "#ffd000"], [2, 2, "*", "#ffd000"]
+      ];
+      for (const [dc, dr, ch, col] of starMatrix) {
+        drawBlock(starCenterC + dc, starCenterR + dr, ch, col, starGlow, CELL_H + 3);
+      }
+
+      // Tán cây thông dày, nhiều tầng lá + dải đèn xoắn đậm màu
+      for (let off = 0; off <= treeH; off++) {
+        const t = off / Math.max(1, treeH);
+        const r = treeTopR + off;
+        const tierWave = 0.72 + 0.32 * Math.abs(Math.sin(t * Math.PI * 5));
+        const halfW = Math.max(1, Math.floor(t * maxHalfW * tierWave));
+
+        for (let dc = -halfW; dc <= halfW; dc++) {
+          const c = midC + dc;
+          const normX = dc / Math.max(1, halfW);
+          const absX = Math.abs(normX);
+
+          const garland = Math.sin(t * 24 - normX * 4.2 + tick * 0.7);
+          const isRibbonLine = Math.abs(garland) < 0.19;
+
+          let ch = SOLID_BLOCK;
+          let col = "#198754";
+
+          if (absX > 0.92) {
+            ch = dc < 0 ? "/" : "\\";
+            col = "#40c057";
+          } else if (isRibbonLine) {
+            ch = SOLID_BLOCK;
+            const cIdx = Math.abs(Math.floor((t * 16 + dc) * 2)) % (VIVID_COLORS.length - 1);
+            col = VIVID_COLORS[cIdx];
+          } else {
+            const pattern = (off + dc + 100) % 4;
+            if (pattern === 0) col = "#20c997";
+            else if (pattern === 1) col = "#198754";
+            else if (pattern === 2) col = "#146c43";
+            else col = "#2fb344";
+          }
+
+          drawBlock(c, r, ch, col, 0.98, CELL_H + 1);
+        }
+      }
+
+      // Đèn nháy lớn sáng rực trên cây
+      for (const l of treeLights) {
+        const r = Math.floor(treeTopR + l.t * treeH);
+        const t = (r - treeTopR) / Math.max(1, treeH);
+        const tierWave = 0.72 + 0.32 * Math.abs(Math.sin(t * Math.PI * 5));
+        const halfW = Math.max(1, Math.floor(t * maxHalfW * tierWave));
+        const c = midC + Math.round(l.u * halfW);
+        const blink = 0.55 + 0.45 * Math.abs(Math.sin(tick * l.speed + l.phase));
+        drawBlock(c, r, l.big ? SOLID_BLOCK : "@", l.color, blink, l.big ? CELL_H + 2 : CELL_H + 1);
+      }
+
+      // Các ngôi sao nhỏ gắn quanh cây thông
+      for (const st of treeStars) {
+        const r = Math.floor(treeTopR + st.t * treeH);
+        const t = (r - treeTopR) / Math.max(1, treeH);
+        const tierWave = 0.72 + 0.32 * Math.abs(Math.sin(t * Math.PI * 5));
+        const halfW = Math.max(2, Math.floor(t * maxHalfW * tierWave));
+        const c = midC + Math.round(st.u * halfW);
+        const shine = 0.75 + 0.25 * Math.sin(tick * 3.5 + st.phase);
+        drawBlock(c, r, "*", st.color, shine, CELL_H + 2);
+      }
+
+      // Thân cây thông
+      for (let r = treeBottomR + 1; r <= groundRow; r++) {
+        for (let dc = -3; dc <= 3; dc++) {
+          drawBlock(midC + dc, r, SOLID_BLOCK, Math.abs(dc) === 3 ? "#5c3818" : "#8b5a2b", 1, CELL_H + 1);
+        }
+      }
+    }
+
+    // Hộp quà to, màu mạnh, ruy băng & nơ nổi bật
+    function drawGiftBoxes(tick) {
+      for (let i = 0; i < giftBoxes.length; i++) {
+        const g = giftBoxes[i];
+        const midW = Math.floor(g.w / 2);
+        const midH = Math.floor(g.h / 2);
+
+        for (let r = g.startRow; r < g.startRow + g.h; r++) {
+          for (let c = g.startCol; c < g.startCol + g.w; c++) {
+            const isTop = r === g.startRow;
+            const isRightShade = c >= g.startCol + g.w - 2;
+            const isRibbon = c === g.startCol + midW || r === g.startRow + midH;
+
+            let ch = SOLID_BLOCK;
+            let col = isRightShade ? g.dark : g.body;
+
+            if (isRibbon) {
+              ch = SOLID_BLOCK;
+              col = g.ribbon;
+            } else if (isTop) {
+              ch = SOLID_BLOCK;
+              col = isRibbon ? g.ribbon : g.body;
+            }
+
+            drawBlock(c, r, ch, col, 1.0, CELL_H + 2);
+          }
+        }
+
+        // Nơ to lấp lánh phía trên hộp quà
+        const bowPulse = 0.82 + 0.18 * Math.sin(tick * 3.2 + i);
+        drawBlock(g.startCol + midW, g.startRow - 1, "*", g.bow, bowPulse, CELL_H + 2);
+        drawBlock(g.startCol + midW - 1, g.startRow - 1, SOLID_BLOCK, g.ribbon, bowPulse, CELL_H + 1);
+        drawBlock(g.startCol + midW + 1, g.startRow - 1, SOLID_BLOCK, g.ribbon, bowPulse, CELL_H + 1);
+      }
+    }
+
+    function drawSnowLayer(tick) {
+      for (const s of snowFlakes) {
+        s.r += s.vr;
+        s.c += s.vc + Math.sin(tick * 1.4 + s.r * 0.2 + s.phase) * 0.06;
+
+        if (s.r >= rows) {
+          s.r = -1;
+          s.c = randFloat(0, cols);
+        }
+        if (s.c < 0) s.c = cols - 1;
+        if (s.c >= cols) s.c = 0;
+
+        drawBlock(Math.round(s.c), Math.round(s.r), s.ch, s.color, s.alpha, s.size);
+      }
+    }
+
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      cols = Math.max(52, Math.floor(w / CELL_W));
+      rows = Math.max(32, Math.floor(h / CELL_H));
+
+      buildBuildings();
+      buildTreeDecorations();
+      buildGifts();
+      buildSnow();
+    }
+
+    window.addEventListener("resize", resize);
+    resize();
+
+    // Khởi tạo sẵn 2 chùm pháo hoa lớn ở hai bên trời đêm
+    fireworks.push(new SolidFirework(cols * 0.22, rows * 0.20));
+    fireworks.push(new SolidFirework(cols * 0.52, rows * 0.15));
+
+    canvas.addEventListener("pointerdown", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const c = (e.clientX - rect.left) / CELL_W;
+      const r = (e.clientY - rect.top) / CELL_H;
+      fireworks.push(new SolidFirework(c, r));
+    });
+
+    let tick = 0;
+    let lastFireworkTick = -10;
+
+    function animate() {
+      tick += 0.04;
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const groundRow = rows - 3;
+
+      // Lớp xóa nền giữ độ đậm màu và vệt sáng vừa phải
+      ctx.fillStyle = "rgba(2, 3, 8, 0.42)";
+      ctx.fillRect(0, 0, w, h);
+
+      drawGoldenMoon(tick);
+      drawBuildingsLayer(tick);
+
+      // Nhịp bắn pháo hoa chậm rãi, không dồn dập
+      if (tick - lastFireworkTick > 4.2 && fireworks.length < 3 && Math.random() < 0.06) {
+        fireworks.push(new SolidFirework());
+        lastFireworkTick = tick;
+      }
+
+      for (let i = fireworks.length - 1; i >= 0; i--) {
+        fireworks[i].update(groundRow);
+        fireworks[i].draw(tick);
+        if (fireworks[i].isDone()) {
+          fireworks.splice(i, 1);
+        }
+      }
+
+      drawChristmasTree(tick);
+      drawGiftBoxes(tick);
+      drawSnowLayer(tick);
+
+      requestAnimationFrame(animate);
+    }
+
+    animate();
+  </script>
+</body>
+</html>
